@@ -453,6 +453,30 @@ footer .flogo{display:flex;justify-content:center;margin-bottom:8px}
 .pay-t{font-weight:600;font-size:13px;margin:2px 0 6px}.pay-opts{display:grid;gap:6px;margin-bottom:10px}.pay-o{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer}.pay-o input{width:auto;margin:0;padding:0;accent-color:#a8824c;flex:none}.pay-o span{display:flex;flex-direction:column;line-height:1.3}.pay-o small{color:var(--mute);font-size:12px}.pay-o:has(input:checked){border-color:#a8824c;box-shadow:0 0 0 1px #a8824c inset}
 #qo{position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center}#qo.open{display:flex}.qo-card{background:var(--bg);color:var(--ink);width:min(460px,100%);max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 16px 18px;display:grid;gap:8px}@media(min-width:600px){#qo{align-items:center}.qo-card{border-radius:18px}}.qo-h{display:flex;justify-content:space-between;align-items:center;font-size:16px}.qo-x{border:0;background:none;font-size:18px;cursor:pointer;color:var(--ink)}.qo-p{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.qo-p img{width:52px;height:52px;object-fit:cover;border-radius:8px}.qo-p small{color:var(--mute);display:block}.qo-sum{display:grid;gap:3px;font-size:14px}.qo-sum div{display:flex;justify-content:space-between}.qo-go{width:100%}body:has(#qo.open) #czFab{display:none}
 </style>
+<script src="config.js"></script>
+<script>
+/* Netlify-র বদলে সব জমা Google Sheet-এ যায় */
+(function(){
+  var real=window.fetch.bind(window);
+  function b64(f){return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){ok(r.result.split(",")[1])};r.onerror=no;r.readAsDataURL(f)})}
+  window.fetch=function(url,opt){
+    if(!(url==="/"&&opt&&opt.method==="POST")) return real(url,opt);
+    var to=(window.SU_CONFIG||{}).SCRIPT_URL;
+    if(!to) return Promise.resolve(new Response("",{status:503}));
+    var body=new URLSearchParams(), jobs=[];
+    if(opt.body instanceof FormData){
+      opt.body.forEach(function(v,k){
+        if(typeof v==="string") body.append(k,v);
+        else if(v.size) jobs.push(b64(v).then(function(d){body.append(k,d);body.append(k+"__name","1")}));
+      });
+    } else body=new URLSearchParams(opt.body);
+    return Promise.all(jobs).then(function(){
+      var t=body.toString();
+      return real(to,{method:"POST",body:body,keepalive:!!opt.keepalive&&t.length<20000});
+    }).then(function(r){return r.json()}).then(function(j){return new Response("",{status:j.ok?200:500})});
+  };
+})();
+</script>
 </head>
 <body>
 <div class="bar">100% authentic · Cash on delivery all over Bangladesh · Free delivery over ৳2,500</div>
@@ -2628,11 +2652,11 @@ var im=document.createElement("img");im.src=p.img;im.alt=p.n;d.appendChild(im);c
 <div id="osDone" role="dialog" aria-modal="true" aria-label="অর্ডার সম্পন্ন">
   <div class="os-card">
     <div class="os-ic">✅</div>
-    <h3>অর্ডার সফল হয়েছে!</h3>
+    <h3>আর একটি ধাপ বাকি</h3>
     <p class="os-id" id="osId"></p>
-    <p>আপনার অর্ডারটি আমরা পেয়েছি। আপনার অর্ডার সময়মতো পৌঁছে যাবে। ধন্যবাদ 😊</p>
+    <p>হোয়াটসঅ্যাপে মেসেজটি Send করলেই অর্ডার আমাদের কাছে পৌঁছাবে। ধন্যবাদ 😊</p>
     <div class="os-steps">
-      <div class="done">✅ <span>অর্ডার পেয়েছি</span></div>
+      <div class="done">📲 <span>হোয়াটসঅ্যাপে Send চাপুন</span></div>
       <div class="now">⏳ <span>আমরা আপনার অর্ডারটি কনফার্ম করছি</span></div>
       <div>🚚 <span>৩-৫ দিনে ডেলিভারি · হাতে পেয়ে টাকা দেবেন</span></div>
     </div>
@@ -2683,8 +2707,20 @@ window.SUCODE=function(id){ var n=String(id); while(n.length<3) n="0"+n; return 
     o.order_id=newId(); if(window.SULOG) o.session=SULOG.sid;
     var old=btn?btn.innerHTML:"";
     if(btn){ btn.classList.add("su-busy"); btn.innerHTML="⏳ অর্ডার প্রসেসিং হচ্ছে…"; }
-    function done(){ if(btn){ btn.classList.remove("su-busy"); btn.innerHTML=old; } if(onOk) onOk(); showDone(o, waText); }
-    tryPost(o,3).then(done).catch(function(){ var a=q(); a.push(o); setQ(a); done(); });
+    var msg="🛍️ নতুন অর্ডার "+o.order_id+"\nনাম: "+o.name+"\nমোবাইল: "+o.phone+"\nঠিকানা: "+o.address+" ("+o.zone+")\n\n"+o.items+"\n\nডেলিভারি: ৳"+o.delivery+"\nমোট: ৳"+o.total+"\nপেমেন্ট: "+o.payment;
+    var url=waUrl(msg);
+    var w=window.open(url,"_blank");
+    tryPost(o,1).catch(function(){ var a=q(); a.push(o); setQ(a); });
+    if(btn){ btn.classList.remove("su-busy"); btn.innerHTML=old; }
+    if(onOk) onOk();
+    showDone(o, msg);
+    var link=document.createElement("a");
+    link.href=url; link.target="_blank"; link.textContent="📲 হোয়াটসঅ্যাপে অর্ডার পাঠান";
+    link.style.cssText="display:block;margin-top:12px;padding:12px;border-radius:12px;background:#128c4a;color:#fff;font-weight:700;text-decoration:none";
+    var box=document.getElementById("osTxt");
+    box.appendChild(document.createElement("br"));
+    box.appendChild(document.createTextNode("অর্ডার কনফার্ম করতে হোয়াটসঅ্যাপে Send চাপুন।"));
+    box.appendChild(link);
   }};
 })();
 </script>
@@ -3232,7 +3268,7 @@ var SU_INBOX_BLOB="";
   });
 
   /* ফুটারের Admin বাটন বা #admin লিংক দিয়ে খোলে */
-  window.SUADMIN={open:function(){ if(cred) openPanel(); else showLogin(); }};
+  window.SUADMIN={open:function(){ var u=(window.SU_CONFIG||{}).SHEET_URL; if(u) location.href=u; }};
   try{ var s=sessionStorage.getItem("su_adm"); if(s){ cred=JSON.parse(s); load(); clearInterval(poll); poll=setInterval(load,30000); } }catch(e){}
   if(location.hash==="#admin") setTimeout(window.SUADMIN.open,300);
   window.addEventListener("hashchange",function(){ if(location.hash==="#admin") window.SUADMIN.open(); });
